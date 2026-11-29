@@ -398,9 +398,9 @@ export default function App() {
         </div>
 
         <div className="hero-meta">
-          <span className="env-chip">
-            LOCAL
-          </span>
+            <span className="env-chip">
+              UI DEPLOY TEST · 02
+            </span>
 
           <span className="env-chip subtle">
             API /api/v1/payments

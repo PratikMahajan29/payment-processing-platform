@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - main
+
   pull_request:
     branches:
       - main
@@ -13,8 +14,12 @@ permissions:
   contents: read
 
 jobs:
+
+  # ------------------------------------
+  # BACKEND CI
+  # ------------------------------------
   build-and-test:
-    name: Test and Build
+    name: Backend Test and Build
     runs-on: ubuntu-latest
     timeout-minutes: 25
 
@@ -58,5 +63,52 @@ jobs:
       - name: Build Docker image
         run: docker build -t payment-platform:${{ github.sha }} .
 
-      - name: Display build information
+      - name: Display backend image
         run: docker images payment-platform
+
+
+  # ------------------------------------
+  # FRONTEND CI
+  # ------------------------------------
+  frontend-ci:
+    name: Frontend Lint and Build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    defaults:
+      run:
+        working-directory: ./ui
+
+    steps:
+      - name: Checkout source code
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: ui/package-lock.json
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Lint React application
+        run: npm run lint
+
+      - name: Build React application
+        run: npm run build
+
+      - name: Verify production build
+        run: |
+          test -s dist/index.html
+          echo "Frontend production build generated successfully."
+          find dist -maxdepth 2 -type f -print | sort
+
+      - name: Upload frontend build artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: payment-platform-frontend-${{ github.sha }}
+          path: ui/dist/
+          if-no-files-found: error
+          retention-days: 7

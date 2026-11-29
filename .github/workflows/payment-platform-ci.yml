@@ -1,0 +1,114 @@
+
+name: Payment Platform CI
+
+on:
+  push:
+    branches:
+      - main
+
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+
+  # ------------------------------------
+  # BACKEND CI
+  # ------------------------------------
+  build-and-test:
+    name: Backend Test and Build
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: paymentdb
+          POSTGRES_USER: payment_user
+          POSTGRES_PASSWORD: payment_pass
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U payment_user -d paymentdb"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://localhost:5432/paymentdb
+      SPRING_DATASOURCE_USERNAME: payment_user
+      SPRING_DATASOURCE_PASSWORD: payment_pass
+
+    steps:
+      - name: Checkout source code
+        uses: actions/checkout@v7
+
+      - name: Set up Java 21
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+
+      - name: Make Maven wrapper executable
+        run: chmod +x ./mvnw
+
+      - name: Run tests and package application
+        run: ./mvnw -B clean verify
+
+      - name: Build Docker image
+        run: docker build -t payment-platform:${{ github.sha }} .
+
+      - name: Display backend image
+        run: docker images payment-platform
+
+
+  # ------------------------------------
+  # FRONTEND CI
+  # ------------------------------------
+  frontend-ci:
+    name: Frontend Lint and Build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    defaults:
+      run:
+        working-directory: ./ui
+
+    steps:
+      - name: Checkout source code
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: ui/package-lock.json
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Lint React application
+        run: npm run lint
+
+      - name: Build React application
+        run: npm run build
+
+      - name: Verify production build
+        run: |
+          test -s dist/index.html
+          echo "Frontend production build generated successfully."
+          find dist -maxdepth 2 -type f -print | sort
+
+      - name: Upload frontend build artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: payment-platform-frontend-${{ github.sha }}
+          path: ui/dist/
+          if-no-files-found: error
+          retention-days: 7
